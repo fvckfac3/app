@@ -6,11 +6,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '../../services/supabase';
 import { colors, spacing } from '../../constants/theme';
 import {
-  assessments,
-  loveLanguagesQuestions,
-  attachmentQuestions,
-  communicationQuestions,
-} from '../../utils/assessments';
+  allAssessments,
+  assessmentQuestionBanks,
+  generateGenericQuestions,
+} from '../../utils/allAssessments';
 
 export default function AssessmentTakeScreen() {
   const { id } = useLocalSearchParams();
@@ -35,18 +34,11 @@ export default function AssessmentTakeScreen() {
       setUserId(user.id);
 
       // Find assessment
-      const foundAssessment = assessments.find((a) => a.id === id);
+      const foundAssessment = allAssessments.find((a) => a.id === id);
       setAssessment(foundAssessment);
 
-      // Load questions based on assessment type
-      let assessmentQuestions = [];
-      if (id === 'love-languages') {
-        assessmentQuestions = loveLanguagesQuestions;
-      } else if (id === 'attachment-style') {
-        assessmentQuestions = attachmentQuestions;
-      } else if (id === 'communication-style') {
-        assessmentQuestions = communicationQuestions;
-      }
+      // Load questions based on assessment - use specific bank or generate generic
+      let assessmentQuestions = assessmentQuestionBanks[id] || generateGenericQuestions(foundAssessment?.questionsCount || 15);
       setQuestions(assessmentQuestions);
 
       // Create or load session

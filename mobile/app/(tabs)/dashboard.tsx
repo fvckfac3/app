@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router';
 import { supabase } from '../../services/supabase';
 import { colors, spacing } from '../../constants/theme';
 import { formatPairCode } from '../../utils/pairCode';
+import DailyCheckInModal from '../../components/DailyCheckInModal';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -16,6 +17,7 @@ export default function DashboardScreen() {
   const [partner, setPartner] = useState(null);
   const [completedAssessments, setCompletedAssessments] = useState(0);
   const [streak, setStreak] = useState(0);
+  const [showCheckIn, setShowCheckIn] = useState(false);
 
   useEffect(() => {
     fetchDashboardData();
@@ -195,7 +197,7 @@ export default function DashboardScreen() {
           <Button
             mode="outlined"
             icon="heart"
-            onPress={() => {}}
+            onPress={() => setShowCheckIn(true)}
             style={styles.quickActionButton}
             data-testid="daily-checkin-btn"
           >
@@ -204,13 +206,22 @@ export default function DashboardScreen() {
           <Button
             mode="outlined"
             icon="lightbulb-outline"
-            onPress={() => {}}
+            onPress={() => router.push('/(tabs)/activities')}
             style={styles.quickActionButton}
           >
-            View Insights
+            Browse Activities
           </Button>
         </View>
       </ScrollView>
+
+      {/* Daily Check-In Modal */}
+      {coupleUnit && (
+        <DailyCheckInModal
+          visible={showCheckIn}
+          onDismiss={() => setShowCheckIn(false)}
+          coupleUnitId={coupleUnit.id}
+        />
+      )}
     </SafeAreaView>
   );
 }

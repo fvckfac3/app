@@ -40,11 +40,29 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="activities"
+        options={{
+          title: 'Activities',
+          tabBarIcon: ({ color, size}) => (
+            <MaterialCommunityIcons name="heart-multiple" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="partner"
         options={{
           title: 'Partner',
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons name="account-heart" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="messages"
+        options={{
+          title: 'Messages',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="message-text" size={size} color={color} />
           ),
         }}
       />

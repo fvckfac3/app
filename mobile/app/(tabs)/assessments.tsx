@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { supabase } from '../../services/supabase';
 import { colors, spacing } from '../../constants/theme';
-import { assessments } from '../../utils/assessments';
+import { allAssessments } from '../../utils/allAssessments';
 
 export default function AssessmentsScreen() {
   const router = useRouter();
@@ -131,7 +131,7 @@ export default function AssessmentsScreen() {
         )}
         {coupleUnit && (
           <ProgressBar
-            progress={completedAssessments.length / assessments.length}
+            progress={completedAssessments.length / allAssessments.length}
             color={colors.teal}
             style={styles.progressBar}
           />
@@ -139,7 +139,7 @@ export default function AssessmentsScreen() {
       </View>
 
       <FlatList
-        data={assessments}
+        data={allAssessments}
         renderItem={renderAssessmentCard}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
