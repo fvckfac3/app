@@ -31,7 +31,7 @@ export const assessments = [
 ];
 
 // Love Languages Questions (30 questions)
-export const loveLan guagesQuestions = [
+export const loveLanguagesQuestions = [
   { id: 1, text: 'I feel most loved when my partner...', type: 'choice', options: [
     { text: 'Tells me they love me', category: 'words' },
     { text: 'Gives me their undivided attention', category: 'time' },

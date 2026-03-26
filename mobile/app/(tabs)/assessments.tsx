@@ -1,0 +1,262 @@
+import { useState, useEffect } from 'react';
+import { View, StyleSheet, Text, ScrollView, FlatList, TouchableOpacity } from 'react-native';
+import { Card, Chip, ProgressBar } from 'react-native-paper';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { supabase } from '../../services/supabase';
+import { colors, spacing } from '../../constants/theme';
+import { assessments } from '../../utils/assessments';
+
+export default function AssessmentsScreen() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [coupleUnit, setCoupleUnit] = useState(null);
+  const [completedAssessments, setCompletedAssessments] = useState([]);
+
+  useEffect(() => {
+    fetchAssessments();
+  }, []);
+
+  async function fetchAssessments() {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      // Get couple unit
+      const { data: coupleData } = await supabase
+        .from('couple_units')
+        .select('*')
+        .or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`)
+        .eq('status', 'active')
+        .single();
+
+      setCoupleUnit(coupleData);
+
+      if (coupleData) {
+        // Get completed couple results
+        const { data: results } = await supabase
+          .from('couple_results')
+          .select('assessment_id')
+          .eq('couple_unit_id', coupleData.id);
+
+        setCompletedAssessments(results?.map(r => r.assessment_id) || []);
+      }
+    } catch (error) {
+      console.error('Error fetching assessments:', error);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function getAssessmentStatus(assessmentId) {
+    return completedAssessments.includes(assessmentId) ? 'completed' : 'available';
+  }
+
+  function handleAssessmentPress(assessment) {
+    if (!coupleUnit) {
+      alert('Please connect with your partner first!');
+      return;
+    }
+    router.push(`/assessment/${assessment.id}`);
+  }
+
+  const renderAssessmentCard = ({ item: assessment }) => {
+    const status = getAssessmentStatus(assessment.id);
+    const isCompleted = status === 'completed';
+
+    return (
+      <TouchableOpacity
+        onPress={() => handleAssessmentPress(assessment)}
+        data-testid={`assessment-${assessment.id}`}
+      >
+        <Card style={styles.assessmentCard}>
+          <Card.Content>
+            <View style={styles.cardHeader}>
+              <Text style={styles.icon}>{assessment.icon}</Text>
+              <View style={styles.headerText}>
+                <Text style={styles.assessmentTitle}>{assessment.name}</Text>
+                <Chip
+                  mode="outlined"
+                  style={[
+                    styles.statusChip,
+                    isCompleted && styles.completedChip,
+                  ]}
+                  textStyle={styles.chipText}
+                >
+                  {isCompleted ? '✓ Completed' : 'Available'}
+                </Chip>
+              </View>
+            </View>
+
+            <Text style={styles.framework}>{assessment.framework}</Text>
+            <Text style={styles.description}>{assessment.description}</Text>
+
+            <View style={styles.metaInfo}>
+              <Text style={styles.metaText}>⏱ {assessment.estimatedTime}</Text>
+              <Text style={styles.metaText}>• {assessment.questionsCount} questions</Text>
+            </View>
+
+            {isCompleted && (
+              <View style={styles.viewResultsButton}>
+                <Text style={styles.viewResultsText}>View Results →</Text>
+              </View>
+            )}
+          </Card.Content>
+        </Card>
+      </TouchableOpacity>
+    );
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Text>Loading assessments...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container} edges={['bottom']}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Relationship Assessments</Text>
+        <Text style={styles.headerSubtitle}>
+          Discover deeper insights about your relationship through science-backed assessments
+        </Text>
+        {!coupleUnit && (
+          <View style={styles.warningBox}>
+            <Text style={styles.warningText}>
+              ⚠️ Connect with your partner to start assessments
+            </Text>
+          </View>
+        )}
+        {coupleUnit && (
+          <ProgressBar
+            progress={completedAssessments.length / assessments.length}
+            color={colors.teal}
+            style={styles.progressBar}
+          />
+        )}
+      </View>
+
+      <FlatList
+        data={assessments}
+        renderItem={renderAssessmentCard}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  header: {
+    padding: spacing.lg,
+    backgroundColor: colors.blush,
+  },
+  headerTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: colors.primary,
+    marginBottom: spacing.xs,
+  },
+  headerSubtitle: {
+    fontSize: 14,
+    color: colors.gray,
+    marginBottom: spacing.md,
+    lineHeight: 20,
+  },
+  warningBox: {
+    backgroundColor: '#FEF3C7',
+    padding: spacing.md,
+    borderRadius: 8,
+    marginTop: spacing.sm,
+  },
+  warningText: {
+    color: '#92400E',
+    fontSize: 14,
+  },
+  progressBar: {
+    height: 8,
+    borderRadius: 4,
+    marginTop: spacing.md,
+  },
+  listContent: {
+    padding: spacing.md,
+  },
+  assessmentCard: {
+    marginBottom: spacing.md,
+    borderRadius: 16,
+    elevation: 2,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    marginBottom: spacing.md,
+  },
+  icon: {
+    fontSize: 48,
+    marginRight: spacing.md,
+  },
+  headerText: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  assessmentTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: colors.primary,
+    marginBottom: spacing.xs,
+  },
+  statusChip: {
+    alignSelf: 'flex-start',
+    borderColor: colors.accent,
+  },
+  completedChip: {
+    backgroundColor: colors.teal,
+    borderColor: colors.teal,
+  },
+  chipText: {
+    fontSize: 12,
+  },
+  framework: {
+    fontSize: 12,
+    color: colors.teal,
+    marginBottom: spacing.sm,
+    fontWeight: '600',
+  },
+  description: {
+    fontSize: 14,
+    color: colors.gray,
+    marginBottom: spacing.md,
+    lineHeight: 20,
+  },
+  metaInfo: {
+    flexDirection: 'row',
+    marginTop: spacing.sm,
+  },
+  metaText: {
+    fontSize: 12,
+    color: colors.gray,
+    marginRight: spacing.sm,
+  },
+  viewResultsButton: {
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.lightGray,
+  },
+  viewResultsText: {
+    color: colors.accent,
+    fontWeight: '600',
+    fontSize: 14,
+  },
+});
