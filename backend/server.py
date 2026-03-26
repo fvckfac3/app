@@ -6,9 +6,11 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Dict, Any
 import uuid
 from datetime import datetime, timezone
+import asyncio
+from services.ai_insights import ai_insights_generator
 
 
 ROOT_DIR = Path(__file__).parent
@@ -65,6 +67,39 @@ async def get_status_checks():
             check['timestamp'] = datetime.fromisoformat(check['timestamp'])
     
     return status_checks
+
+# AI Insights Generation Endpoint
+class AIInsightsRequest(BaseModel):
+    assessment_name: str
+    framework: str
+    user1_scores: Dict[str, Any]
+    user2_scores: Dict[str, Any]
+    user1_name: str = "Partner 1"
+    user2_name: str = "Partner 2"
+
+@api_router.post("/generate-insights")
+async def generate_insights(request: AIInsightsRequest):
+    """Generate AI-powered insights for assessment results"""
+    try:
+        insights = await ai_insights_generator.generate_assessment_insights(
+            assessment_name=request.assessment_name,
+            framework=request.framework,
+            user1_scores=request.user1_scores,
+            user2_scores=request.user2_scores,
+            user1_name=request.user1_name,
+            user2_name=request.user2_name
+        )
+        return insights
+    except Exception as e:
+        logger.error(f"Error generating insights: {str(e)}")
+        return {
+            "error": str(e),
+            "narrative": "We encountered an issue generating insights. Please try again later.",
+            "growth_recommendations": [],
+            "strength_affirmation": "",
+            "communication_scripts": {},
+            "framework_tags": []
+        }
 
 # Include the router in the main app
 app.include_router(api_router)

@@ -12,6 +12,7 @@ export default function AssessmentsScreen() {
   const [loading, setLoading] = useState(true);
   const [coupleUnit, setCoupleUnit] = useState(null);
   const [completedAssessments, setCompletedAssessments] = useState([]);
+  const [assessmentResults, setAssessmentResults] = useState({});
 
   useEffect(() => {
     fetchAssessments();
@@ -36,10 +37,17 @@ export default function AssessmentsScreen() {
         // Get completed couple results
         const { data: results } = await supabase
           .from('couple_results')
-          .select('assessment_id')
+          .select('assessment_id, id')
           .eq('couple_unit_id', coupleData.id);
 
         setCompletedAssessments(results?.map(r => r.assessment_id) || []);
+        
+        // Create a map of assessment_id to result_id
+        const resultsMap = {};
+        results?.forEach(r => {
+          resultsMap[r.assessment_id] = r.id;
+        });
+        setAssessmentResults(resultsMap);
       }
     } catch (error) {
       console.error('Error fetching assessments:', error);
@@ -97,9 +105,18 @@ export default function AssessmentsScreen() {
             </View>
 
             {isCompleted && (
-              <View style={styles.viewResultsButton}>
+              <TouchableOpacity
+                style={styles.viewResultsButton}
+                onPress={() => router.push({
+                  pathname: '/results/[assessmentId]',
+                  params: {
+                    assessmentId: assessment.id,
+                    coupleResultId: assessmentResults[assessment.id]
+                  }
+                })}
+              >
                 <Text style={styles.viewResultsText}>View Results →</Text>
-              </View>
+              </TouchableOpacity>
             )}
           </Card.Content>
         </Card>

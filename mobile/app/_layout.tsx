@@ -2,6 +2,8 @@ import { Stack } from 'expo-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PaperProvider } from 'react-native-paper';
 import { colors } from '../constants/theme';
+import { useEffect } from 'react';
+import { pushNotificationService } from '../services/pushNotifications';
 
 const queryClient = new QueryClient();
 
@@ -22,6 +24,12 @@ const theme = {
 };
 
 export default function RootLayout() {
+  useEffect(() => {
+    // Initialize push notifications
+    pushNotificationService.registerForPushNotifications();
+    pushNotificationService.scheduleDailyCheckInReminder();
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <PaperProvider theme={theme}>

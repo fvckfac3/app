@@ -165,11 +165,20 @@ export default function AssessmentTakeScreen() {
 
                 if (partnerSession) {
                   // Both completed - create couple result
-                  await createCoupleResult(coupleUnit.id, sessionId, partnerSession.id);
+                  const coupleResult = await createCoupleResult(coupleUnit.id, sessionId, partnerSession.id);
                   Alert.alert(
                     'Success! 🎉',
                     'Both you and your partner have completed this assessment. View your results now!',
-                    [{ text: 'View Results', onPress: () => router.back() }]
+                    [{ 
+                      text: 'View Results', 
+                      onPress: () => router.push({
+                        pathname: '/results/[assessmentId]',
+                        params: { 
+                          assessmentId: id,
+                          coupleResultId: coupleResult.id 
+                        }
+                      })
+                    }]
                   );
                 } else {
                   Alert.alert(
@@ -216,7 +225,7 @@ export default function AssessmentTakeScreen() {
 
   async function createCoupleResult(coupleUnitId, session1Id, session2Id) {
     // Create couple result record
-    await supabase
+    const { data, error } = await supabase
       .from('couple_results')
       .insert([{
         couple_unit_id: coupleUnitId,
@@ -225,7 +234,12 @@ export default function AssessmentTakeScreen() {
         user2_session_id: session2Id,
         compatibility_score: 75, // Simplified - calculate properly
         combined_scores: {},
-      }]);
+      }])
+      .select()
+      .single();
+    
+    if (error) throw error;
+    return data;
   }
 
   if (loading) {
