@@ -80,3 +80,8 @@ memory/test_credentials.md
 
 # Mobile development
 android-sdk/
+# Environment variables - CRITICAL SECURITY
+.env
+.env.*
+*.env
+!.env.example

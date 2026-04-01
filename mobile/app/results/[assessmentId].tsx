@@ -70,7 +70,15 @@ export default function ResultsScreen() {
     setGeneratingInsights(true);
     try {
       // Call backend to generate AI insights
-      const response = await fetch(`${process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8001'}/api/generate-insights`, {
+      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL;
+      
+      if (!backendUrl) {
+        console.error('Backend URL not configured');
+        Alert.alert('Configuration Error', 'AI insights service is not configured. Please contact support.');
+        return;
+      }
+
+      const response = await fetch(`${backendUrl}/api/generate-insights`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -82,6 +90,10 @@ export default function ResultsScreen() {
           user2_name: session2.users?.name || 'Partner 2',
         }),
       });
+
+      if (!response.ok) {
+        throw new Error(`Backend returned ${response.status}`);
+      }
 
       const insights = await response.json();
 
