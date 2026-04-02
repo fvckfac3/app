@@ -11,8 +11,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Get Emergent LLM Key
-EMERGENT_LLM_KEY = os.getenv('EMERGENT_LLM_KEY', 'sk-emergent-a83D30138E76473343')
+# Get Emergent LLM Key - REQUIRED
+EMERGENT_LLM_KEY = os.getenv('EMERGENT_LLM_KEY')
+if not EMERGENT_LLM_KEY:
+    raise ValueError("EMERGENT_LLM_KEY environment variable is required. Please set it in .env or environment.")
 
 
 class AIInsightsGenerator:
