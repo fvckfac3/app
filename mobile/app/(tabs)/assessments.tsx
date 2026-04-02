@@ -3,9 +3,12 @@ import { View, StyleSheet, Text, ScrollView, FlatList, TouchableOpacity } from '
 import { Card, Chip, ProgressBar } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { supabase } from '../../services/supabase';
 import { colors, spacing } from '../../constants/theme';
 import { allAssessments } from '../../utils/allAssessments';
+import FadeInView from '../../components/animated/FadeInView';
+import ScaleButton from '../../components/animated/ScaleButton';
 
 export default function AssessmentsScreen() {
   const router = useRouter();
@@ -68,59 +71,61 @@ export default function AssessmentsScreen() {
     router.push(`/assessment/${assessment.id}`);
   }
 
-  const renderAssessmentCard = ({ item: assessment }) => {
+  const renderAssessmentCard = ({ item: assessment, index }) => {
     const status = getAssessmentStatus(assessment.id);
     const isCompleted = status === 'completed';
 
     return (
-      <TouchableOpacity
-        onPress={() => handleAssessmentPress(assessment)}
-        data-testid={`assessment-${assessment.id}`}
-      >
-        <Card style={styles.assessmentCard}>
-          <Card.Content>
-            <View style={styles.cardHeader}>
-              <Text style={styles.icon}>{assessment.icon}</Text>
-              <View style={styles.headerText}>
-                <Text style={styles.assessmentTitle}>{assessment.name}</Text>
-                <Chip
-                  mode="outlined"
-                  style={[
-                    styles.statusChip,
-                    isCompleted && styles.completedChip,
-                  ]}
-                  textStyle={styles.chipText}
-                >
-                  {isCompleted ? '✓ Completed' : 'Available'}
-                </Chip>
+      <FadeInView delay={index * 100}>
+        <ScaleButton
+          onPress={() => handleAssessmentPress(assessment)}
+          testID={`assessment-${assessment.id}`}
+        >
+          <Card style={styles.assessmentCard}>
+            <Card.Content>
+              <View style={styles.cardHeader}>
+                <Text style={styles.icon}>{assessment.icon}</Text>
+                <View style={styles.headerText}>
+                  <Text style={styles.assessmentTitle}>{assessment.name}</Text>
+                  <Chip
+                    mode="outlined"
+                    style={[
+                      styles.statusChip,
+                      isCompleted && styles.completedChip,
+                    ]}
+                    textStyle={styles.chipText}
+                  >
+                    {isCompleted ? '✓ Completed' : 'Available'}
+                  </Chip>
+                </View>
               </View>
-            </View>
 
-            <Text style={styles.framework}>{assessment.framework}</Text>
-            <Text style={styles.description}>{assessment.description}</Text>
+              <Text style={styles.framework}>{assessment.framework}</Text>
+              <Text style={styles.description}>{assessment.description}</Text>
 
-            <View style={styles.metaInfo}>
-              <Text style={styles.metaText}>⏱ {assessment.estimatedTime}</Text>
-              <Text style={styles.metaText}>• {assessment.questionsCount} questions</Text>
-            </View>
+              <View style={styles.metaInfo}>
+                <Text style={styles.metaText}>⏱ {assessment.estimatedTime}</Text>
+                <Text style={styles.metaText}>• {assessment.questionsCount} questions</Text>
+              </View>
 
-            {isCompleted && (
-              <TouchableOpacity
-                style={styles.viewResultsButton}
-                onPress={() => router.push({
-                  pathname: '/results/[assessmentId]',
-                  params: {
-                    assessmentId: assessment.id,
-                    coupleResultId: assessmentResults[assessment.id]
-                  }
-                })}
-              >
-                <Text style={styles.viewResultsText}>View Results →</Text>
-              </TouchableOpacity>
-            )}
-          </Card.Content>
-        </Card>
-      </TouchableOpacity>
+              {isCompleted && (
+                <TouchableOpacity
+                  style={styles.viewResultsButton}
+                  onPress={() => router.push({
+                    pathname: '/results/[assessmentId]',
+                    params: {
+                      assessmentId: assessment.id,
+                      coupleResultId: assessmentResults[assessment.id]
+                    }
+                  })}
+                >
+                  <Text style={styles.viewResultsText}>View Results →</Text>
+                </TouchableOpacity>
+              )}
+            </Card.Content>
+          </Card>
+        </ScaleButton>
+      </FadeInView>
     );
   };
 
@@ -134,26 +139,31 @@ export default function AssessmentsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Relationship Assessments</Text>
-        <Text style={styles.headerSubtitle}>
-          Discover deeper insights about your relationship through science-backed assessments
-        </Text>
-        {!coupleUnit && (
-          <View style={styles.warningBox}>
-            <Text style={styles.warningText}>
-              ⚠️ Connect with your partner to start assessments
-            </Text>
-          </View>
-        )}
-        {coupleUnit && (
-          <ProgressBar
-            progress={completedAssessments.length / allAssessments.length}
-            color={colors.teal}
-            style={styles.progressBar}
-          />
-        )}
-      </View>
+      <LinearGradient
+        colors={[colors.blush, colors.white]}
+        style={styles.headerGradient}
+      >
+        <FadeInView style={styles.header}>
+          <Text style={styles.headerTitle}>Relationship Assessments</Text>
+          <Text style={styles.headerSubtitle}>
+            Discover deeper insights about your relationship through science-backed assessments
+          </Text>
+          {!coupleUnit && (
+            <View style={styles.warningBox}>
+              <Text style={styles.warningText}>
+                ⚠️ Connect with your partner to start assessments
+              </Text>
+            </View>
+          )}
+          {coupleUnit && (
+            <ProgressBar
+              progress={completedAssessments.length / allAssessments.length}
+              color={colors.teal}
+              style={styles.progressBar}
+            />
+          )}
+        </FadeInView>
+      </LinearGradient>
 
       <FlatList
         data={allAssessments}
@@ -176,12 +186,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  headerGradient: {
+    paddingBottom: spacing.md,
+  },
   header: {
     padding: spacing.lg,
-    backgroundColor: colors.blush,
   },
   headerTitle: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: 'bold',
     color: colors.primary,
     marginBottom: spacing.xs,
@@ -195,32 +207,38 @@ const styles = StyleSheet.create({
   warningBox: {
     backgroundColor: '#FEF3C7',
     padding: spacing.md,
-    borderRadius: 8,
+    borderRadius: 12,
     marginTop: spacing.sm,
   },
   warningText: {
     color: '#92400E',
     fontSize: 14,
+    fontWeight: '500',
   },
   progressBar: {
-    height: 8,
-    borderRadius: 4,
+    height: 10,
+    borderRadius: 5,
     marginTop: spacing.md,
   },
   listContent: {
     padding: spacing.md,
   },
   assessmentCard: {
-    marginBottom: spacing.md,
-    borderRadius: 16,
-    elevation: 2,
+    marginBottom: spacing.lg,
+    borderRadius: 20,
+    elevation: 3,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    backgroundColor: colors.white,
   },
   cardHeader: {
     flexDirection: 'row',
     marginBottom: spacing.md,
   },
   icon: {
-    fontSize: 48,
+    fontSize: 56,
     marginRight: spacing.md,
   },
   headerText: {
@@ -228,7 +246,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   assessmentTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: 'bold',
     color: colors.primary,
     marginBottom: spacing.xs,
@@ -243,27 +261,30 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontSize: 12,
-  },
-  framework: {
-    fontSize: 12,
-    color: colors.teal,
-    marginBottom: spacing.sm,
     fontWeight: '600',
   },
+  framework: {
+    fontSize: 13,
+    color: colors.teal,
+    marginBottom: spacing.sm,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
   description: {
-    fontSize: 14,
+    fontSize: 15,
     color: colors.gray,
     marginBottom: spacing.md,
-    lineHeight: 20,
+    lineHeight: 22,
   },
   metaInfo: {
     flexDirection: 'row',
     marginTop: spacing.sm,
   },
   metaText: {
-    fontSize: 12,
+    fontSize: 13,
     color: colors.gray,
-    marginRight: spacing.sm,
+    marginRight: spacing.md,
   },
   viewResultsButton: {
     marginTop: spacing.md,
@@ -273,7 +294,7 @@ const styles = StyleSheet.create({
   },
   viewResultsText: {
     color: colors.accent,
-    fontWeight: '600',
-    fontSize: 14,
+    fontWeight: '700',
+    fontSize: 15,
   },
 });

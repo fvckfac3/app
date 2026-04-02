@@ -3,10 +3,14 @@ import { View, StyleSheet, Text, ScrollView, RefreshControl } from 'react-native
 import { Card, Button, ProgressBar } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { supabase } from '../../services/supabase';
 import { colors, spacing } from '../../constants/theme';
 import { formatPairCode } from '../../utils/pairCode';
 import DailyCheckInModal from '../../components/DailyCheckInModal';
+import FadeInView from '../../components/animated/FadeInView';
+import ScaleButton from '../../components/animated/ScaleButton';
+import SkeletonLoader from '../../components/animated/SkeletonLoader';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -96,9 +100,24 @@ export default function DashboardScreen() {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <Text>Loading...</Text>
-      </View>
+      <SafeAreaView style={styles.container} edges={['bottom']}>
+        <LinearGradient
+          colors={[colors.blush, colors.white]}
+          style={styles.headerGradient}
+        >
+          <View style={styles.header}>
+            <SkeletonLoader height={30} width="70%" style={{ marginBottom: spacing.sm }} />
+            <SkeletonLoader height={20} width="90%" />
+          </View>
+        </LinearGradient>
+        <View style={{ padding: spacing.md }}>
+          <SkeletonLoader height={150} style={{ marginBottom: spacing.md }} />
+          <View style={{ flexDirection: 'row', gap: spacing.md }}>
+            <SkeletonLoader height={120} style={{ flex: 1 }} />
+            <SkeletonLoader height={120} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -110,108 +129,128 @@ export default function DashboardScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {/* Welcome Header */}
-        <View style={styles.header}>
-          <Text style={styles.greeting}>Welcome back, {user?.name}! ❤️</Text>
-          {partner ? (
-            <Text style={styles.subgreeting}>
-              You and {partner.name} are on this journey together
-            </Text>
-          ) : (
-            <Text style={styles.subgreeting}>
-              Invite your partner to get started
-            </Text>
-          )}
-        </View>
+        {/* Welcome Header with Gradient */}
+        <LinearGradient
+          colors={[colors.blush, colors.white]}
+          style={styles.headerGradient}
+        >
+          <FadeInView>
+            <View style={styles.header}>
+              <Text style={styles.greeting}>Welcome back, {user?.name}! ❤️</Text>
+              {partner ? (
+                <Text style={styles.subgreeting}>
+                  You and {partner.name} are on this journey together
+                </Text>
+              ) : (
+                <Text style={styles.subgreeting}>
+                  Invite your partner to get started
+                </Text>
+              )}
+            </View>
+          </FadeInView>
+        </LinearGradient>
 
         {/* Partner Status Card */}
         {!partner && user && (
-          <Card style={styles.card} data-testid="partner-invite-card">
-            <Card.Content>
-              <Text style={styles.cardTitle}>Invite Your Partner</Text>
-              <Text style={styles.cardSubtitle}>
-                Share your Pair Code to connect with your partner
-              </Text>
-              <View style={styles.pairCodeContainer}>
-                <Text style={styles.pairCode}>{formatPairCode(user.pair_code)}</Text>
-              </View>
-              <Button
-                mode="outlined"
-                onPress={() => router.push('/(tabs)/partner')}
-                style={styles.inviteButton}
-                data-testid="go-to-partner-btn"
-              >
-                Go to Partner Section
-              </Button>
-            </Card.Content>
-          </Card>
+          <FadeInView delay={100} style={{ marginHorizontal: spacing.md, marginTop: spacing.lg }}>
+            <Card style={styles.inviteCard} data-testid="partner-invite-card">
+              <Card.Content>
+                <Text style={styles.cardTitle}>✨ Invite Your Partner</Text>
+                <Text style={styles.cardSubtitle}>
+                  Share your Pair Code to connect with your partner
+                </Text>
+                <View style={styles.pairCodeContainer}>
+                  <Text style={styles.pairCode}>{formatPairCode(user.pair_code)}</Text>
+                </View>
+                <ScaleButton onPress={() => router.push('/(tabs)/partner')} testID="go-to-partner-btn">
+                  <View style={styles.outlinedButton}>
+                    <Text style={styles.outlinedButtonText}>Go to Partner Section →</Text>
+                  </View>
+                </ScaleButton>
+              </Card.Content>
+            </Card>
+          </FadeInView>
         )}
 
         {/* Stats Cards */}
         {partner && (
           <View style={styles.statsContainer}>
-            <Card style={styles.statCard}>
-              <Card.Content>
-                <Text style={styles.statValue}>{completedAssessments}</Text>
-                <Text style={styles.statLabel}>Assessments</Text>
-                <Text style={styles.statLabel}>Completed</Text>
-              </Card.Content>
-            </Card>
-            <Card style={styles.statCard}>
-              <Card.Content>
-                <Text style={styles.statValue}>🔥 {streak}</Text>
-                <Text style={styles.statLabel}>Day Streak</Text>
-              </Card.Content>
-            </Card>
+            <FadeInView delay={100} style={{ flex: 1 }}>
+              <Card style={styles.statCard}>
+                <Card.Content>
+                  <Text style={styles.statValue}>{completedAssessments}</Text>
+                  <Text style={styles.statLabel}>Assessments</Text>
+                  <Text style={styles.statLabel}>Completed</Text>
+                </Card.Content>
+              </Card>
+            </FadeInView>
+            <FadeInView delay={200} style={{ flex: 1 }}>
+              <Card style={styles.statCard}>
+                <Card.Content>
+                  <Text style={styles.statValue}>🔥 {streak}</Text>
+                  <Text style={styles.statLabel}>Day Streak</Text>
+                </Card.Content>
+              </Card>
+            </FadeInView>
           </View>
         )}
 
         {/* Progress Card */}
         {partner && (
-          <Card style={styles.card}>
-            <Card.Content>
-              <Text style={styles.cardTitle}>Your Relationship Journey</Text>
-              <Text style={styles.cardSubtitle}>
-                {completedAssessments} of 3 core assessments completed
-              </Text>
-              <ProgressBar 
-                progress={completedAssessments / 3} 
-                color={colors.teal}
-                style={styles.progressBar}
-              />
-              <Button
-                mode="contained"
-                onPress={() => router.push('/(tabs)/assessments')}
-                style={styles.actionButton}
-                data-testid="start-assessment-btn"
-              >
-                {completedAssessments === 0 ? 'Start First Assessment' : 'Continue Assessments'}
-              </Button>
-            </Card.Content>
-          </Card>
+          <FadeInView delay={300} style={{ marginHorizontal: spacing.md, marginTop: spacing.md }}>
+            <Card style={styles.card}>
+              <Card.Content>
+                <Text style={styles.cardTitle}>Your Relationship Journey</Text>
+                <Text style={styles.cardSubtitle}>
+                  {completedAssessments} of 3 core assessments completed
+                </Text>
+                <ProgressBar 
+                  progress={completedAssessments / 3} 
+                  color={colors.teal}
+                  style={styles.progressBar}
+                />
+                <ScaleButton 
+                  onPress={() => router.push('/(tabs)/assessments')}
+                  testID="start-assessment-btn"
+                >
+                  <View style={styles.primaryButton}>
+                    <Text style={styles.primaryButtonText}>
+                      {completedAssessments === 0 ? 'Start First Assessment' : 'Continue Assessments'}
+                    </Text>
+                  </View>
+                </ScaleButton>
+              </Card.Content>
+            </Card>
+          </FadeInView>
         )}
 
         {/* Quick Actions */}
-        <View style={styles.quickActions}>
+        <FadeInView delay={400} style={styles.quickActions}>
           <Text style={styles.sectionTitle}>Quick Actions</Text>
-          <Button
-            mode="outlined"
-            icon="heart"
+          <ScaleButton 
             onPress={() => setShowCheckIn(true)}
-            style={styles.quickActionButton}
-            data-testid="daily-checkin-btn"
+            testID="daily-checkin-btn"
           >
-            Daily Check-In
-          </Button>
-          <Button
-            mode="outlined"
-            icon="lightbulb-outline"
-            onPress={() => router.push('/(tabs)/activities')}
-            style={styles.quickActionButton}
-          >
-            Browse Activities
-          </Button>
-        </View>
+            <View style={styles.quickActionCard}>
+              <Text style={styles.quickActionIcon}>💝</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.quickActionTitle}>Daily Check-In</Text>
+                <Text style={styles.quickActionSubtitle}>Share how you're feeling today</Text>
+              </View>
+              <Text style={styles.quickActionArrow}>→</Text>
+            </View>
+          </ScaleButton>
+          <ScaleButton onPress={() => router.push('/(tabs)/activities')}>
+            <View style={styles.quickActionCard}>
+              <Text style={styles.quickActionIcon}>🎯</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.quickActionTitle}>Browse Activities</Text>
+                <Text style={styles.quickActionSubtitle}>Strengthen your bond together</Text>
+              </View>
+              <Text style={styles.quickActionArrow}>→</Text>
+            </View>
+          </ScaleButton>
+        </FadeInView>
       </ScrollView>
 
       {/* Daily Check-In Modal */}
@@ -231,20 +270,17 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   scrollView: {
     flex: 1,
   },
+  headerGradient: {
+    paddingBottom: spacing.md,
+  },
   header: {
     padding: spacing.lg,
-    backgroundColor: colors.blush,
   },
   greeting: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: 'bold',
     color: colors.primary,
     marginBottom: spacing.xs,
@@ -252,15 +288,28 @@ const styles = StyleSheet.create({
   subgreeting: {
     fontSize: 16,
     color: colors.gray,
+    lineHeight: 22,
   },
   card: {
-    margin: spacing.md,
-    marginTop: spacing.lg,
-    borderRadius: 16,
-    elevation: 3,
+    borderRadius: 20,
+    elevation: 4,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    backgroundColor: colors.white,
+  },
+  inviteCard: {
+    borderRadius: 20,
+    elevation: 4,
+    shadowColor: colors.accent,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    backgroundColor: colors.white,
   },
   cardTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: 'bold',
     color: colors.primary,
     marginBottom: spacing.xs,
@@ -269,23 +318,32 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.gray,
     marginBottom: spacing.md,
+    lineHeight: 20,
   },
   pairCodeContainer: {
     backgroundColor: colors.blush,
-    padding: spacing.lg,
-    borderRadius: 12,
+    padding: spacing.xl,
+    borderRadius: 16,
     alignItems: 'center',
-    marginVertical: spacing.md,
+    marginVertical: spacing.lg,
   },
   pairCode: {
-    fontSize: 32,
+    fontSize: 36,
     fontWeight: 'bold',
     color: colors.primary,
-    letterSpacing: 4,
+    letterSpacing: 6,
   },
-  inviteButton: {
+  outlinedButton: {
+    borderWidth: 2,
     borderColor: colors.accent,
-    marginTop: spacing.sm,
+    borderRadius: 12,
+    padding: spacing.md,
+    alignItems: 'center',
+  },
+  outlinedButtonText: {
+    color: colors.accent,
+    fontSize: 16,
+    fontWeight: '600',
   },
   statsContainer: {
     flexDirection: 'row',
@@ -294,43 +352,83 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   statCard: {
-    flex: 1,
-    borderRadius: 12,
-    elevation: 2,
+    borderRadius: 16,
+    elevation: 3,
+    backgroundColor: colors.white,
   },
   statValue: {
-    fontSize: 28,
+    fontSize: 32,
     fontWeight: 'bold',
     color: colors.accent,
     textAlign: 'center',
     marginBottom: spacing.xs,
   },
   statLabel: {
-    fontSize: 12,
+    fontSize: 13,
     color: colors.gray,
     textAlign: 'center',
   },
   progressBar: {
-    height: 10,
-    borderRadius: 5,
+    height: 12,
+    borderRadius: 6,
     marginTop: spacing.md,
     marginBottom: spacing.lg,
   },
-  actionButton: {
+  primaryButton: {
     backgroundColor: colors.accent,
-    borderRadius: 8,
+    borderRadius: 12,
+    padding: spacing.md,
+    alignItems: 'center',
+    shadowColor: colors.accent,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  primaryButtonText: {
+    color: colors.white,
+    fontSize: 16,
+    fontWeight: '700',
   },
   quickActions: {
     padding: spacing.lg,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: 'bold',
     color: colors.primary,
     marginBottom: spacing.md,
   },
-  quickActionButton: {
-    borderColor: colors.primary,
+  quickActionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    padding: spacing.lg,
+    borderRadius: 16,
     marginBottom: spacing.md,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  quickActionIcon: {
+    fontSize: 32,
+    marginRight: spacing.md,
+  },
+  quickActionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.primary,
+    marginBottom: spacing.xs / 2,
+  },
+  quickActionSubtitle: {
+    fontSize: 13,
+    color: colors.gray,
+  },
+  quickActionArrow: {
+    fontSize: 20,
+    color: colors.accent,
+    marginLeft: spacing.sm,
   },
 });
