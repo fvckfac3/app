@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { View, StyleSheet, Text, ScrollView, FlatList, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Text, ScrollView, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { Card, Chip, ProgressBar } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -9,13 +9,20 @@ import { colors, spacing } from '../../constants/theme';
 import { allAssessments } from '../../utils/allAssessments';
 import FadeInView from '../../components/animated/FadeInView';
 import ScaleButton from '../../components/animated/ScaleButton';
+import { useSubscription } from '../../hooks/useSubscription';
+import PaywallModal from '../../components/subscription/PaywallModal';
 
 export default function AssessmentsScreen() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(null);
   const [coupleUnit, setCoupleUnit] = useState(null);
   const [completedAssessments, setCompletedAssessments] = useState([]);
   const [assessmentResults, setAssessmentResults] = useState({});
+  const [showPaywall, setShowPaywall] = useState(false);
+  
+  // Get subscription status
+  const { canUseFeature, isPremium, packages } = useSubscription(user?.id);
 
   useEffect(() => {
     fetchAssessments();
@@ -23,14 +30,16 @@ export default function AssessmentsScreen() {
 
   async function fetchAssessments() {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (!authUser) return;
+      
+      setUser(authUser);
 
       // Get couple unit
       const { data: coupleData } = await supabase
         .from('couple_units')
         .select('*')
-        .or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`)
+        .or(`user1_id.eq.${authUser.id},user2_id.eq.${authUser.id}`)
         .eq('status', 'active')
         .single();
 
@@ -65,9 +74,16 @@ export default function AssessmentsScreen() {
 
   function handleAssessmentPress(assessment) {
     if (!coupleUnit) {
-      alert('Please connect with your partner first!');
+      Alert.alert('Partner Required', 'Please connect with your partner first to take assessments!');
       return;
     }
+    
+    // Check if user can use assessment feature (free tier limit)
+    if (!canUseFeature('assessment')) {
+      setShowPaywall(true);
+      return;
+    }
+    
     router.push(`/assessment/${assessment.id}`);
   }
 
@@ -171,6 +187,17 @@ export default function AssessmentsScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+      />
+      
+      {/* Paywall Modal */}
+      <PaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
+        packages={packages}
+        onSuccess={() => {
+          setShowPaywall(false);
+          router.push('/subscription/success');
+        }}
       />
     </SafeAreaView>
   );

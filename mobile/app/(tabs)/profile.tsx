@@ -5,11 +5,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { supabase } from '../../services/supabase';
 import { colors, spacing } from '../../constants/theme';
+import { useSubscription } from '../../hooks/useSubscription';
+import PremiumBadge from '../../components/subscription/PremiumBadge';
+import UpgradeButton from '../../components/subscription/UpgradeButton';
+import FadeInView from '../../components/animated/FadeInView';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  
+  // Get subscription status
+  const { isPremium, subscription, usage } = useSubscription(user?.id);
 
   useEffect(() => {
     fetchUser();
@@ -76,6 +83,71 @@ export default function ProfileScreen() {
             </View>
           </Card.Content>
         </Card>
+
+        {/* Subscription Section */}
+        <FadeInView delay={200}>
+          <Card style={styles.card}>
+            <Card.Content>
+              <View style={styles.subscriptionHeader}>
+                <Text style={styles.sectionTitle}>Subscription</Text>
+                {isPremium && <PremiumBadge size="small" />}
+              </View>
+              
+              {isPremium ? (
+                <>
+                  <Text style={styles.subscriptionStatus}>
+                    {subscription?.is_trial ? '✨ Free Trial Active' : '⭐ Premium Active'}
+                  </Text>
+                  <View style={styles.subscriptionDetails}>
+                    <View style={styles.detailRow}>
+                      <Text style={styles.detailLabel}>Plan:</Text>
+                      <Text style={styles.detailValue}>
+                        {subscription?.plan === 'premium_annual' ? 'Annual' : 'Monthly'}
+                      </Text>
+                    </View>
+                    {subscription?.is_trial && (
+                      <View style={styles.detailRow}>
+                        <Text style={styles.detailLabel}>Trial ends:</Text>
+                        <Text style={styles.detailValue}>
+                          {new Date(subscription.trial_ends_at!).toLocaleDateString()}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={styles.detailRow}>
+                      <Text style={styles.detailLabel}>Renews:</Text>
+                      <Text style={styles.detailValue}>
+                        {new Date(subscription?.expires_at!).toLocaleDateString()}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.subscriptionStatus}>Free Plan</Text>
+                  <View style={styles.usageContainer}>
+                    <View style={styles.usageRow}>
+                      <Text style={styles.usageLabel}>Assessments:</Text>
+                      <Text style={styles.usageValue}>
+                        {usage?.assessments_remaining || 0}/{usage?.assessments_limit || 1} remaining
+                      </Text>
+                    </View>
+                    <View style={styles.usageRow}>
+                      <Text style={styles.usageLabel}>AI Insights:</Text>
+                      <Text style={styles.usageValue}>
+                        {usage?.ai_insights_remaining || 0}/{usage?.ai_insights_limit || 5} remaining
+                      </Text>
+                    </View>
+                  </View>
+                  <UpgradeButton 
+                    onPress={() => router.push('/subscription/plans')}
+                    variant="secondary"
+                    text="Upgrade to Premium"
+                  />
+                </>
+              )}
+            </Card.Content>
+          </Card>
+        </FadeInView>
 
         <Card style={styles.card}>
           <Card.Content>
@@ -207,5 +279,54 @@ const styles = StyleSheet.create({
     color: colors.gray,
     fontSize: 12,
     marginBottom: spacing.xl,
+  },
+  subscriptionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+  },
+  subscriptionStatus: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.primary,
+    marginBottom: spacing.md,
+  },
+  subscriptionDetails: {
+    marginBottom: spacing.md,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
+  },
+  detailLabel: {
+    fontSize: 14,
+    color: colors.gray,
+  },
+  detailValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  usageContainer: {
+    backgroundColor: colors.blush,
+    padding: spacing.md,
+    borderRadius: 12,
+    marginBottom: spacing.md,
+  },
+  usageRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
+  },
+  usageLabel: {
+    fontSize: 14,
+    color: colors.primary,
+  },
+  usageValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.accent,
   },
 });

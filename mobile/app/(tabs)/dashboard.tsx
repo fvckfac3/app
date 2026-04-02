@@ -11,6 +11,10 @@ import DailyCheckInModal from '../../components/DailyCheckInModal';
 import FadeInView from '../../components/animated/FadeInView';
 import ScaleButton from '../../components/animated/ScaleButton';
 import SkeletonLoader from '../../components/animated/SkeletonLoader';
+import { useSubscription } from '../../hooks/useSubscription';
+import PaywallModal from '../../components/subscription/PaywallModal';
+import PremiumBadge from '../../components/subscription/PremiumBadge';
+import UpgradeButton from '../../components/subscription/UpgradeButton';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -22,6 +26,10 @@ export default function DashboardScreen() {
   const [completedAssessments, setCompletedAssessments] = useState(0);
   const [streak, setStreak] = useState(0);
   const [showCheckIn, setShowCheckIn] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
+  
+  // Get subscription data
+  const { isPremium, packages, usage, loading: subscriptionLoading } = useSubscription(user?.id);
 
   useEffect(() => {
     fetchDashboardData();
@@ -150,6 +158,28 @@ export default function DashboardScreen() {
           </FadeInView>
         </LinearGradient>
 
+        {/* Upgrade to Premium CTA (Free Users Only) */}
+        {!isPremium && user && (
+          <FadeInView delay={100} style={{ marginHorizontal: spacing.md, marginTop: spacing.md }}>
+            <Card style={styles.upgradeCard}>
+              <Card.Content>
+                <View style={styles.upgradeHeader}>
+                  <Text style={styles.upgradeTitle}>⭐ Upgrade to Premium</Text>
+                </View>
+                <Text style={styles.upgradeSubtitle}>
+                  You've used {usage?.assessments_used || 0} of {usage?.assessments_limit || 1} free assessments this month
+                </Text>
+                <View style={styles.upgradeFeatures}>
+                  <Text style={styles.upgradeFeature}>✓ Unlimited assessments</Text>
+                  <Text style={styles.upgradeFeature}>✓ Full AI insights</Text>
+                  <Text style={styles.upgradeFeature}>✓ All activities</Text>
+                </View>
+                <UpgradeButton onPress={() => setShowPaywall(true)} />
+              </Card.Content>
+            </Card>
+          </FadeInView>
+        )}
+
         {/* Partner Status Card */}
         {!partner && user && (
           <FadeInView delay={100} style={{ marginHorizontal: spacing.md, marginTop: spacing.lg }}>
@@ -261,6 +291,17 @@ export default function DashboardScreen() {
           coupleUnitId={coupleUnit.id}
         />
       )}
+
+      {/* Paywall Modal */}
+      <PaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
+        packages={packages}
+        onSuccess={() => {
+          setShowPaywall(false);
+          router.push('/subscription/success');
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -430,5 +471,40 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: colors.accent,
     marginLeft: spacing.sm,
+  },
+  upgradeCard: {
+    borderRadius: 20,
+    elevation: 4,
+    shadowColor: colors.gold,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    backgroundColor: colors.white,
+    borderWidth: 2,
+    borderColor: colors.gold,
+  },
+  upgradeHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  upgradeTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: colors.primary,
+  },
+  upgradeSubtitle: {
+    fontSize: 14,
+    color: colors.gray,
+    marginBottom: spacing.md,
+    lineHeight: 20,
+  },
+  upgradeFeatures: {
+    marginBottom: spacing.md,
+  },
+  upgradeFeature: {
+    fontSize: 14,
+    color: colors.primary,
+    marginBottom: spacing.xs,
   },
 });
