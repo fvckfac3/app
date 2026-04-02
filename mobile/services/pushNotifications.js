@@ -40,9 +40,19 @@ class PushNotificationService {
       const token = (await Notifications.getExpoPushTokenAsync()).data;
       console.log('Push token:', token);
 
-      // TODO: Save token to user profile in Supabase
-      // const { data: { user } } = await supabase.auth.getUser();
-      // await supabase.from('users').update({ push_token: token }).eq('id', user.id);
+      // Save token to user profile in Supabase
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          await supabase
+            .from('users')
+            .update({ push_token: token, push_token_updated_at: new Date().toISOString() })
+            .eq('id', user.id);
+          console.log('Push token saved to database');
+        }
+      } catch (error) {
+        console.error('Error saving push token:', error);
+      }
 
       return token;
     } catch (error) {

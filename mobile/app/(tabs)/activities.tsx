@@ -141,8 +141,16 @@ export default function ActivitiesScreen() {
                 <Button
                   mode="contained"
                   onPress={() => {
-                    // TODO: Navigate to activity completion screen
                     setSelectedActivity(null);
+                    router.push({
+                      pathname: '/activity-complete/[id]',
+                      params: {
+                        id: selectedActivity.id,
+                        title: selectedActivity.title,
+                        type: selectedActivity.type,
+                        content: JSON.stringify(selectedActivity.content),
+                      }
+                    });
                   }}
                   style={styles.startButton}
                   data-testid="start-activity-btn"
