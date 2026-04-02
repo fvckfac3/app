@@ -4,15 +4,14 @@ from typing import Optional, Dict, List
 from datetime import datetime, timezone
 from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionResponse, CheckoutStatusResponse, CheckoutSessionRequest
 import os
-from motor.motor_asyncio import AsyncIOMotorClient
+from supabase import create_client, Client
 
 router = APIRouter(prefix="/api", tags=["payments"])
 
-# MongoDB connection
-MONGO_URL = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
-DB_NAME = os.environ.get('DB_NAME', 'test_database')
-client = AsyncIOMotorClient(MONGO_URL)
-db = client[DB_NAME]
+# Supabase connection
+SUPABASE_URL = os.environ.get('SUPABASE_URL')
+SUPABASE_SERVICE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY')
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 
 # Stripe API Key
 STRIPE_API_KEY = os.environ.get('STRIPE_API_KEY')
@@ -138,7 +137,7 @@ async def create_checkout_session(request: CheckoutRequest, user_id: Optional[st
         
         session: CheckoutSessionResponse = await stripe_checkout.create_checkout_session(checkout_request)
         
-        # Create PENDING transaction record in database
+        # Create PENDING transaction record in Supabase
         transaction = {
             "session_id": session.session_id,
             "user_id": user_id or "anonymous",
@@ -155,7 +154,7 @@ async def create_checkout_session(request: CheckoutRequest, user_id: Optional[st
             "updated_at": datetime.now(timezone.utc).isoformat()
         }
         
-        await db.payment_transactions.insert_one(transaction)
+        supabase.table("payment_transactions").insert(transaction).execute()
         
         return {
             "url": session.url,
@@ -174,11 +173,13 @@ async def get_checkout_status(session_id: str, request: Request):
         # Get origin for Stripe instance
         origin = request.headers.get("origin") or request.headers.get("referer", "").rstrip("/")
         
-        # Get transaction from database
-        transaction = await db.payment_transactions.find_one({"session_id": session_id})
+        # Get transaction from Supabase
+        response = supabase.table("payment_transactions").select("*").eq("session_id", session_id).execute()
         
-        if not transaction:
+        if not response.data or len(response.data) == 0:
             raise HTTPException(status_code=404, detail="Transaction not found")
+        
+        transaction = response.data[0]
         
         # If already completed, return cached status
         if transaction.get("payment_status") == "paid":
@@ -238,19 +239,19 @@ async def get_checkout_status(session_id: str, request: Request):
             }
             
             # Upsert subscription (prevent duplicates)
-            await db.subscriptions.update_one(
-                {"session_id": session_id},
-                {"$set": subscription},
-                upsert=True
-            )
+            existing = supabase.table("subscriptions").select("id").eq("session_id", session_id).execute()
+            
+            if existing.data and len(existing.data) > 0:
+                # Update existing
+                supabase.table("subscriptions").update(subscription).eq("session_id", session_id).execute()
+            else:
+                # Insert new
+                supabase.table("subscriptions").insert(subscription).execute()
             
             update_data["subscription_created"] = True
         
         # Update transaction
-        await db.payment_transactions.update_one(
-            {"session_id": session_id},
-            {"$set": update_data}
-        )
+        supabase.table("payment_transactions").update(update_data).eq("session_id", session_id).execute()
         
         return {
             "status": checkout_status.status,
@@ -269,13 +270,10 @@ async def get_user_subscription(user_id: str) -> SubscriptionStatus:
     """Get user's subscription status and usage limits"""
     
     try:
-        # Get active subscription
-        subscription = await db.subscriptions.find_one({
-            "user_id": user_id,
-            "status": "active"
-        })
+        # Get active subscription from Supabase
+        response = supabase.table("subscriptions").select("*").eq("user_id", user_id).eq("status", "active").execute()
         
-        if not subscription:
+        if not response.data or len(response.data) == 0:
             # Get usage for free tier
             usage = await get_user_usage(user_id)
             return SubscriptionStatus(
@@ -283,16 +281,18 @@ async def get_user_subscription(user_id: str) -> SubscriptionStatus:
                 usage=usage
             )
         
+        subscription = response.data[0]
+        
         # Check if expired
         expires_at = datetime.fromisoformat(subscription["expires_at"])
         now = datetime.now(timezone.utc)
         
         if now > expires_at:
             # Mark as expired
-            await db.subscriptions.update_one(
-                {"_id": subscription["_id"]},
-                {"$set": {"status": "expired", "updated_at": now.isoformat()}}
-            )
+            supabase.table("subscriptions").update({
+                "status": "expired",
+                "updated_at": now.isoformat()
+            }).eq("id", subscription["id"]).execute()
             
             usage = await get_user_usage(user_id)
             return SubscriptionStatus(
@@ -335,14 +335,14 @@ async def stripe_webhook(request: Request):
         webhook_response = await stripe_checkout.handle_webhook(body, signature)
         
         # Log webhook event
-        await db.webhook_events.insert_one({
+        supabase.table("webhook_events").insert({
             "event_type": webhook_response.event_type,
             "event_id": webhook_response.event_id,
             "session_id": webhook_response.session_id,
             "payment_status": webhook_response.payment_status,
             "metadata": webhook_response.metadata,
             "created_at": datetime.now(timezone.utc).isoformat()
-        })
+        }).execute()
         
         return {"status": "success"}
         
@@ -360,17 +360,12 @@ async def get_user_usage(user_id: str) -> Dict:
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     
     # Count assessments this month
-    assessments_count = await db.assessment_sessions.count_documents({
-        "user_id": user_id,
-        "completed": True,
-        "completed_at": {"$gte": month_start.isoformat()}
-    })
+    assessments_response = supabase.table("assessment_sessions").select("id", count="exact").eq("user_id", user_id).eq("completed", True).gte("completed_at", month_start.isoformat()).execute()
+    assessments_count = assessments_response.count or 0
     
     # Count AI insights used this month (from couple_results)
-    insights_count = await db.couple_results.count_documents({
-        "user_id": user_id,
-        "created_at": {"$gte": month_start.isoformat()}
-    })
+    insights_response = supabase.table("couple_results").select("id", count="exact").eq("user_id", user_id).gte("created_at", month_start.isoformat()).execute()
+    insights_count = insights_response.count or 0
     
     # Free tier limits
     FREE_TIER_LIMITS = {
