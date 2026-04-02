@@ -1,0 +1,390 @@
+from fastapi import APIRouter, HTTPException, Request, Header
+from pydantic import BaseModel, Field
+from typing import Optional, Dict, List
+from datetime import datetime, timezone
+from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionResponse, CheckoutStatusResponse, CheckoutSessionRequest
+import os
+from motor.motor_asyncio import AsyncIOMotorClient
+
+router = APIRouter(prefix="/api", tags=["payments"])
+
+# MongoDB connection
+MONGO_URL = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
+DB_NAME = os.environ.get('DB_NAME', 'test_database')
+client = AsyncIOMotorClient(MONGO_URL)
+db = client[DB_NAME]
+
+# Stripe API Key
+STRIPE_API_KEY = os.environ.get('STRIPE_API_KEY')
+
+# Subscription packages (FIXED - never from frontend)
+SUBSCRIPTION_PACKAGES = {
+    "premium_monthly": {
+        "name": "Premium Monthly",
+        "amount": 14.99,
+        "currency": "usd",
+        "interval": "month",
+        "trial_days": 7,
+        "features": [
+            "Unlimited assessments",
+            "Full AI insights",
+            "All activities",
+            "Priority support",
+            "Advanced analytics"
+        ]
+    },
+    "premium_annual": {
+        "name": "Premium Annual",
+        "amount": 99.99,
+        "currency": "usd",
+        "interval": "year",
+        "trial_days": 7,
+        "features": [
+            "Unlimited assessments",
+            "Full AI insights",
+            "All activities",
+            "Priority support",
+            "Advanced analytics",
+            "Exclusive content",
+            "Save 44% vs monthly"
+        ]
+    }
+}
+
+# Request/Response Models
+class CheckoutRequest(BaseModel):
+    package_id: str = Field(..., description="Subscription package ID")
+    origin_url: str = Field(..., description="Frontend origin URL")
+
+class PackageInfo(BaseModel):
+    id: str
+    name: str
+    amount: float
+    currency: str
+    interval: str
+    trial_days: int
+    features: List[str]
+
+class SubscriptionStatus(BaseModel):
+    is_premium: bool
+    plan: Optional[str] = None
+    expires_at: Optional[str] = None
+    is_trial: bool = False
+    trial_ends_at: Optional[str] = None
+    usage: Dict = {}
+
+# Helper function to get Stripe checkout instance
+def get_stripe_checkout(origin_url: str) -> StripeCheckout:
+    webhook_url = f"{origin_url}/api/webhook/stripe"
+    return StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
+
+# Endpoint: Get available subscription packages
+@router.get("/subscription/packages")
+async def get_packages() -> List[PackageInfo]:
+    """Get all available subscription packages"""
+    return [
+        PackageInfo(
+            id=pkg_id,
+            name=pkg["name"],
+            amount=pkg["amount"],
+            currency=pkg["currency"],
+            interval=pkg["interval"],
+            trial_days=pkg["trial_days"],
+            features=pkg["features"]
+        )
+        for pkg_id, pkg in SUBSCRIPTION_PACKAGES.items()
+    ]
+
+# Endpoint: Create checkout session
+@router.post("/subscription/checkout")
+async def create_checkout_session(request: CheckoutRequest, user_id: Optional[str] = Header(None, alias="X-User-ID")):
+    """Create a Stripe checkout session for subscription"""
+    
+    # Validate package
+    if request.package_id not in SUBSCRIPTION_PACKAGES:
+        raise HTTPException(status_code=400, detail="Invalid package ID")
+    
+    package = SUBSCRIPTION_PACKAGES[request.package_id]
+    
+    # Get amount from SERVER-SIDE definition only (NEVER from frontend)
+    amount = package["amount"]
+    currency = package["currency"]
+    
+    # Build dynamic success/cancel URLs from frontend origin
+    success_url = f"{request.origin_url}/subscription/success?session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = f"{request.origin_url}/subscription/cancel"
+    
+    # Metadata to track subscription
+    metadata = {
+        "package_id": request.package_id,
+        "package_name": package["name"],
+        "interval": package["interval"],
+        "trial_days": str(package["trial_days"]),
+        "user_id": user_id or "anonymous"
+    }
+    
+    try:
+        # Initialize Stripe checkout
+        stripe_checkout = get_stripe_checkout(request.origin_url)
+        
+        # Create checkout session
+        checkout_request = CheckoutSessionRequest(
+            amount=amount,
+            currency=currency,
+            success_url=success_url,
+            cancel_url=cancel_url,
+            metadata=metadata
+        )
+        
+        session: CheckoutSessionResponse = await stripe_checkout.create_checkout_session(checkout_request)
+        
+        # Create PENDING transaction record in database
+        transaction = {
+            "session_id": session.session_id,
+            "user_id": user_id or "anonymous",
+            "package_id": request.package_id,
+            "package_name": package["name"],
+            "amount": amount,
+            "currency": currency,
+            "interval": package["interval"],
+            "trial_days": package["trial_days"],
+            "payment_status": "pending",
+            "status": "initiated",
+            "metadata": metadata,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }
+        
+        await db.payment_transactions.insert_one(transaction)
+        
+        return {
+            "url": session.url,
+            "session_id": session.session_id
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create checkout session: {str(e)}")
+
+# Endpoint: Check payment status (for polling)
+@router.get("/subscription/status/{session_id}")
+async def get_checkout_status(session_id: str, request: Request):
+    """Get checkout session status (called by frontend polling)"""
+    
+    try:
+        # Get origin for Stripe instance
+        origin = request.headers.get("origin") or request.headers.get("referer", "").rstrip("/")
+        
+        # Get transaction from database
+        transaction = await db.payment_transactions.find_one({"session_id": session_id})
+        
+        if not transaction:
+            raise HTTPException(status_code=404, detail="Transaction not found")
+        
+        # If already completed, return cached status
+        if transaction.get("payment_status") == "paid":
+            return {
+                "status": "complete",
+                "payment_status": "paid",
+                "subscription_created": True
+            }
+        
+        # Check status with Stripe
+        stripe_checkout = get_stripe_checkout(origin)
+        checkout_status: CheckoutStatusResponse = await stripe_checkout.get_checkout_status(session_id)
+        
+        # Update transaction
+        update_data = {
+            "payment_status": checkout_status.payment_status,
+            "status": checkout_status.status,
+            "amount_total": checkout_status.amount_total,
+            "currency": checkout_status.currency,
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }
+        
+        # If payment successful and NOT already processed
+        if checkout_status.payment_status == "paid" and transaction.get("subscription_created") != True:
+            # Create subscription record
+            user_id = transaction.get("user_id")
+            package_id = transaction.get("package_id")
+            package = SUBSCRIPTION_PACKAGES.get(package_id, {})
+            
+            trial_days = package.get("trial_days", 7)
+            interval = package.get("interval", "month")
+            
+            # Calculate expiry
+            from dateutil.relativedelta import relativedelta
+            now = datetime.now(timezone.utc)
+            trial_ends = now + relativedelta(days=trial_days)
+            
+            if interval == "month":
+                expires_at = trial_ends + relativedelta(months=1)
+            else:  # year
+                expires_at = trial_ends + relativedelta(years=1)
+            
+            subscription = {
+                "user_id": user_id,
+                "package_id": package_id,
+                "package_name": package.get("name"),
+                "status": "active",
+                "is_trial": True,
+                "trial_ends_at": trial_ends.isoformat(),
+                "started_at": now.isoformat(),
+                "expires_at": expires_at.isoformat(),
+                "session_id": session_id,
+                "amount_paid": checkout_status.amount_total / 100,  # Convert cents to dollars
+                "interval": interval,
+                "created_at": now.isoformat(),
+                "updated_at": now.isoformat()
+            }
+            
+            # Upsert subscription (prevent duplicates)
+            await db.subscriptions.update_one(
+                {"session_id": session_id},
+                {"$set": subscription},
+                upsert=True
+            )
+            
+            update_data["subscription_created"] = True
+        
+        # Update transaction
+        await db.payment_transactions.update_one(
+            {"session_id": session_id},
+            {"$set": update_data}
+        )
+        
+        return {
+            "status": checkout_status.status,
+            "payment_status": checkout_status.payment_status,
+            "amount_total": checkout_status.amount_total,
+            "currency": checkout_status.currency,
+            "subscription_created": update_data.get("subscription_created", False)
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to get checkout status: {str(e)}")
+
+# Endpoint: Get user subscription status
+@router.get("/subscription/user/{user_id}")
+async def get_user_subscription(user_id: str) -> SubscriptionStatus:
+    """Get user's subscription status and usage limits"""
+    
+    try:
+        # Get active subscription
+        subscription = await db.subscriptions.find_one({
+            "user_id": user_id,
+            "status": "active"
+        })
+        
+        if not subscription:
+            # Get usage for free tier
+            usage = await get_user_usage(user_id)
+            return SubscriptionStatus(
+                is_premium=False,
+                usage=usage
+            )
+        
+        # Check if expired
+        expires_at = datetime.fromisoformat(subscription["expires_at"])
+        now = datetime.now(timezone.utc)
+        
+        if now > expires_at:
+            # Mark as expired
+            await db.subscriptions.update_one(
+                {"_id": subscription["_id"]},
+                {"$set": {"status": "expired", "updated_at": now.isoformat()}}
+            )
+            
+            usage = await get_user_usage(user_id)
+            return SubscriptionStatus(
+                is_premium=False,
+                usage=usage
+            )
+        
+        # Active premium subscription
+        trial_ends_at = subscription.get("trial_ends_at")
+        is_trial = False
+        
+        if trial_ends_at:
+            trial_end_date = datetime.fromisoformat(trial_ends_at)
+            is_trial = now < trial_end_date
+        
+        return SubscriptionStatus(
+            is_premium=True,
+            plan=subscription.get("package_id"),
+            expires_at=subscription["expires_at"],
+            is_trial=is_trial,
+            trial_ends_at=trial_ends_at,
+            usage={"unlimited": True}
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to get subscription: {str(e)}")
+
+# Endpoint: Stripe webhook
+@router.post("/webhook/stripe")
+async def stripe_webhook(request: Request):
+    """Handle Stripe webhook events"""
+    
+    try:
+        body = await request.body()
+        signature = request.headers.get("Stripe-Signature")
+        
+        origin = request.headers.get("origin") or "https://your-domain.com"
+        stripe_checkout = get_stripe_checkout(origin)
+        
+        webhook_response = await stripe_checkout.handle_webhook(body, signature)
+        
+        # Log webhook event
+        await db.webhook_events.insert_one({
+            "event_type": webhook_response.event_type,
+            "event_id": webhook_response.event_id,
+            "session_id": webhook_response.session_id,
+            "payment_status": webhook_response.payment_status,
+            "metadata": webhook_response.metadata,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        })
+        
+        return {"status": "success"}
+        
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Webhook error: {str(e)}")
+
+# Helper: Get user usage (for free tier limits)
+async def get_user_usage(user_id: str) -> Dict:
+    """Calculate user's monthly usage for free tier limits"""
+    
+    from datetime import datetime, timezone
+    from dateutil.relativedelta import relativedelta
+    
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    
+    # Count assessments this month
+    assessments_count = await db.assessment_sessions.count_documents({
+        "user_id": user_id,
+        "completed": True,
+        "completed_at": {"$gte": month_start.isoformat()}
+    })
+    
+    # Count AI insights used this month (from couple_results)
+    insights_count = await db.couple_results.count_documents({
+        "user_id": user_id,
+        "created_at": {"$gte": month_start.isoformat()}
+    })
+    
+    # Free tier limits
+    FREE_TIER_LIMITS = {
+        "assessments_per_month": 1,
+        "ai_insights_per_month": 5
+    }
+    
+    return {
+        "assessments_used": assessments_count,
+        "assessments_limit": FREE_TIER_LIMITS["assessments_per_month"],
+        "assessments_remaining": max(0, FREE_TIER_LIMITS["assessments_per_month"] - assessments_count),
+        "ai_insights_used": insights_count,
+        "ai_insights_limit": FREE_TIER_LIMITS["ai_insights_per_month"],
+        "ai_insights_remaining": max(0, FREE_TIER_LIMITS["ai_insights_per_month"] - insights_count),
+        "period_start": month_start.isoformat(),
+        "period_end": (month_start + relativedelta(months=1)).isoformat()
+    }

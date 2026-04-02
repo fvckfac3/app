@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime, timezone
 import asyncio
 from services.ai_insights import ai_insights_generator
+from routes.payments import router as payments_router
 
 
 ROOT_DIR = Path(__file__).parent
@@ -108,6 +109,7 @@ async def generate_insights(request: AIInsightsRequest):
 
 # Include the router in the main app
 app.include_router(api_router)
+app.include_router(payments_router)  # Include payments router
 
 app.add_middleware(
     CORSMiddleware,
